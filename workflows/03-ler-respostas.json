@@ -1,0 +1,416 @@
+{
+  "name": "Documentos em falta · 3 · Ler respostas",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 3 · Ler respostas e anexos\n\nQuando chega uma resposta com anexo a uma conversa iniciada pelo fluxo 2:\n\n1. confirma no docbridge a que pedido pertence;\n2. **PDF**: extrai o texto e o modelo lê os campos;\n3. **fotografia**: o modelo de visão lê os campos da imagem;\n4. envia os campos ao docbridge, que **verifica por código** (NIF, totais, ATCUD) e propõe a correspondência ao contabilista.\n\nNada é lançado sem aprovação.",
+        "width": 560,
+        "height": 290,
+        "color": 4
+      },
+      "id": "90e8a4ad-9764-519f-9133-62d16035e5ad",
+      "name": "Leia-me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment newer_than:3d",
+          "labelIds": [
+            "INBOX"
+          ]
+        },
+        "options": {
+          "downloadAttachments": true,
+          "dataPropertyAttachmentsPrefixName": "attachment_"
+        }
+      },
+      "id": "46097ede-003b-5b50-8d45-fdcb5f797e0c",
+      "name": "Nova resposta com anexo",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        40
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0f8f5b64-e26a-5940-bb18-8727a9cbcaa6",
+              "name": "api_url",
+              "value": "http://localhost:8000",
+              "type": "string"
+            },
+            {
+              "id": "97bc37bd-91f1-5914-a89e-dcd408f0baa2",
+              "name": "api_token",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f347e950-7d98-5154-8a69-2c264ca4f265",
+      "name": "Configuração",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        620,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuração').first().json.api_url }}/api/requests/by-thread/{{ $('Nova resposta com anexo').item.json.threadId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Configuração').first().json.api_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ae2ae8a5-beeb-5bc8-9d00-b4a80fb3d26a",
+      "name": "Procurar pedido da conversa",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per attachment we can read (PDF or photo), carrying the request it answers.\nconst out = [];\n$input.all().forEach((item, i) => {\n  if (!item.json.found) return;                       // reply to a conversation we did not start\n  const mail = $('Nova resposta com anexo').itemMatching(i);\n  for (const [key, bin] of Object.entries(mail.binary || {})) {\n    const mime = (bin.mimeType || '').toLowerCase();\n    if (!(mime === 'application/pdf' || mime.startsWith('image/'))) continue;\n    out.push({\n      json: { thread_id: mail.json.threadId, request_id: item.json.request.id,\n              filename: bin.fileName || key, mime_type: mime, is_pdf: mime === 'application/pdf' },\n      binary: { data: bin },\n    });\n  }\n});\nreturn out;"
+      },
+      "id": "5fa4b54b-de24-5262-87e7-8828f0bc935d",
+      "name": "Um item por anexo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "pdf",
+              "leftValue": "={{ $json.is_pdf }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6dec28d7-b8b5-5105-b4ba-f2e918570cbd",
+      "name": "É PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "ef471d04-2a15-5bb4-9189-cbc3ba3931f2",
+      "name": "Texto do PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Extrai os dados deste documento fiscal português (fatura, fatura-recibo, fatura simplificada ou recibo).\n\nResponde só com JSON, sem texto à volta, com estes campos:\n{\n  \"tipo_documento\": \"fatura | fatura-recibo | fatura simplificada | recibo | outro\",\n  \"numero\": \"número do documento, ex. FT A/123\",\n  \"atcud\": \"código ATCUD, se existir\",\n  \"data_emissao\": \"AAAA-MM-DD\",\n  \"fornecedor_nome\": \"...\",\n  \"fornecedor_nif\": \"9 dígitos\",\n  \"cliente_nif\": \"9 dígitos ou null\",\n  \"total_sem_iva\": 0.00,\n  \"iva\": 0.00,\n  \"total\": 0.00,\n  \"moeda\": \"EUR\",\n  \"descricao_curta\": \"o que foi comprado, em até 8 palavras\",\n  \"confianca\": 0.0,\n  \"campos_incertos\": [\"nomes dos campos que não conseguiste ler com certeza\"]\n}\n\nRegras:\n- Nunca adivinhes. Se um campo não estiver legível, usa null e junta o nome a \"campos_incertos\".\n- Valores com ponto decimal (184.50), sem símbolo de moeda.\n- \"confianca\" de 0 a 1: a tua certeza global na leitura.\n\nTexto do documento:\n{{ $json.text }}"
+      },
+      "id": "730f4928-da41-5a2f-bfab-791c59b8a10c",
+      "name": "Ler fatura (texto)",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        1720,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "d8ae5914-1289-561d-a583-db6c9ea7af55",
+      "name": "Modelo OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1740,
+        160
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "text": "Extrai os dados deste documento fiscal português (fatura, fatura-recibo, fatura simplificada ou recibo).\n\nResponde só com JSON, sem texto à volta, com estes campos:\n{\n  \"tipo_documento\": \"fatura | fatura-recibo | fatura simplificada | recibo | outro\",\n  \"numero\": \"número do documento, ex. FT A/123\",\n  \"atcud\": \"código ATCUD, se existir\",\n  \"data_emissao\": \"AAAA-MM-DD\",\n  \"fornecedor_nome\": \"...\",\n  \"fornecedor_nif\": \"9 dígitos\",\n  \"cliente_nif\": \"9 dígitos ou null\",\n  \"total_sem_iva\": 0.00,\n  \"iva\": 0.00,\n  \"total\": 0.00,\n  \"moeda\": \"EUR\",\n  \"descricao_curta\": \"o que foi comprado, em até 8 palavras\",\n  \"confianca\": 0.0,\n  \"campos_incertos\": [\"nomes dos campos que não conseguiste ler com certeza\"]\n}\n\nRegras:\n- Nunca adivinhes. Se um campo não estiver legível, usa null e junta o nome a \"campos_incertos\".\n- Valores com ponto decimal (184.50), sem símbolo de moeda.\n- \"confianca\" de 0 a 1: a tua certeza global na leitura.",
+        "inputType": "base64",
+        "binaryPropertyName": "data",
+        "simplify": false,
+        "options": {
+          "detail": "high",
+          "maxTokens": 800
+        }
+      },
+      "id": "4fb78ee7-76ef-54b7-aa4b-92ff502dadf6",
+      "name": "Ler fatura (fotografia)",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        360
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Both branches end here: the chain answers in json.text, the vision call in json.output.\nreturn $input.all().map((item, i) => {\n  const att = $('Um item por anexo').itemMatching(i).json;\n  let raw = item.json.text;\n  if (!raw && Array.isArray(item.json.output)) {\n    raw = item.json.output.flatMap(o => o.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('\\n');\n  }\n  raw = String(raw || '').replace(/```json|```/g, '').trim();\n  let extracted;\n  try { extracted = JSON.parse(raw); }\n  catch (e) { extracted = { confianca: 0, campos_incertos: ['tudo'], erro: 'resposta do modelo não é JSON' }; }\n  return { json: { thread_id: att.thread_id, filename: att.filename, mime_type: att.mime_type, extracted } };\n});"
+      },
+      "id": "212dbce6-e758-5c0b-a271-e60570717490",
+      "name": "Juntar campos lidos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuração').first().json.api_url }}/api/documents",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Configuração').first().json.api_token }}"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "bf0bf615-91ca-59d7-99e2-8c3b2a7e1dc1",
+      "name": "Propor ao contabilista",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2220,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Nova resposta com anexo": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração": {
+      "main": [
+        [
+          {
+            "node": "Procurar pedido da conversa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procurar pedido da conversa": {
+      "main": [
+        [
+          {
+            "node": "Um item por anexo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Um item por anexo": {
+      "main": [
+        [
+          {
+            "node": "É PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É PDF?": {
+      "main": [
+        [
+          {
+            "node": "Texto do PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ler fatura (fotografia)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Texto do PDF": {
+      "main": [
+        [
+          {
+            "node": "Ler fatura (texto)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler fatura (texto)": {
+      "main": [
+        [
+          {
+            "node": "Juntar campos lidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler fatura (fotografia)": {
+      "main": [
+        [
+          {
+            "node": "Juntar campos lidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Juntar campos lidos": {
+      "main": [
+        [
+          {
+            "node": "Propor ao contabilista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo OpenAI": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Ler fatura (texto)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

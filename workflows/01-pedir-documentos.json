@@ -1,0 +1,274 @@
+{
+  "name": "Documentos em falta · 1 · Pedir documentos",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1 · Pedir documentos em falta\n\nTodos os dias úteis às 8h lê os pagamentos sem fatura que a **conciliação** deixou em aberto, redige um pedido por pagamento com o modelo de linguagem e põe-no na **fila de aprovação** do docbridge.\n\n**Este fluxo não envia e-mails.** O envio é o fluxo 2, e só para pedidos aprovados por uma pessoa.\n\nConfigure `api_url` e `api_token` no nó *Configuração* e a credencial OpenAI.",
+        "width": 520,
+        "height": 250,
+        "color": 4
+      },
+      "id": "90e8a4ad-9764-519f-9133-62d16035e5ad",
+      "name": "Leia-me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "7c505da9-15af-53f3-bbe0-d2aed07b0e79",
+      "name": "Dias úteis às 8h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        -60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8b8286b2-7ecf-544d-8ccc-1f44e24cca06",
+      "name": "Executar agora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        400,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0f8f5b64-e26a-5940-bb18-8727a9cbcaa6",
+              "name": "api_url",
+              "value": "http://localhost:8000",
+              "type": "string"
+            },
+            {
+              "id": "97bc37bd-91f1-5914-a89e-dcd408f0baa2",
+              "name": "api_token",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f347e950-7d98-5154-8a69-2c264ca4f265",
+      "name": "Configuração",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        640,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuração').first().json.api_url }}/api/missing-payments",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Configuração').first().json.api_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "794f5b2f-2423-5435-9173-4406ab91c4fe",
+      "name": "Pagamentos sem fatura",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=És assistente de um gabinete de contabilidade em Portugal. Escreve um e-mail curto em português de Portugal a pedir o documento que falta para justificar um movimento bancário.\n\nRegras:\n- Tom cordial e profissional, tratamento formal (\"Podem\", \"Agradecemos\").\n- Máximo de 110 palavras no corpo. Sem listas.\n- Indica a data, o valor e a descrição do movimento exatamente como recebes.\n- Pede a fatura (ou fatura-recibo) em PDF ou fotografia legível, em resposta a este e-mail.\n- Se o destinatário for o fornecedor, lembra que a fatura deve estar emitida ao NIF do cliente.\n- Se o destinatário for o próprio cliente, pede também que indique a que diz respeito o pagamento.\n- Não inventes números de fatura, nomes ou valores que não estejam nos dados.\n- Termina com a assinatura indicada.\n\nResponde só com JSON: {\"assunto\": \"...\", \"corpo\": \"...\"}\n\nDados do movimento:\n- Data: {{ $json.date.split('-').reverse().join('/') }}\n- Valor: {{ Math.abs($json.amount).toFixed(2).replace('.', ',') }} €\n- Descrição no extrato: {{ $json.description }}\n- Destinatário: {{ $json.recipient.name }} ({{ $json.recipient.kind }})\n- Cliente: {{ $json.client_name }}, NIF {{ $json.client_nif }}\n- Assinatura: {{ $json.signature }}"
+      },
+      "id": "647dfa68-0e77-5494-a4fd-e2fc556e02fe",
+      "name": "Redigir pedido",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        1080,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "d8ae5914-1289-561d-a583-db6c9ea7af55",
+      "name": "Modelo OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        260
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The model answers {\"assunto\": \"...\", \"corpo\": \"...\"}; anything else falls back to the\n// server's own template (by sending no subject/body), so a bad answer never blocks the queue.\nreturn $input.all().map((item, i) => {\n  const p = $('Pagamentos sem fatura').itemMatching(i).json;\n  const raw = String(item.json.text || '').replace(/```json|```/g, '').trim();\n  let ai = {};\n  try { ai = JSON.parse(raw); } catch (e) { ai = {}; }\n  const ok = typeof ai.assunto === 'string' && typeof ai.corpo === 'string' && ai.corpo.length > 40;\n  return { json: {\n    payment: { transaction_id: p.transaction_id, date: p.date, description: p.description, amount: p.amount },\n    subject: ok ? ai.assunto : null,\n    body: ok ? ai.corpo : null,\n    drafted_by: ok ? 'llm' : 'template',\n  } };\n});"
+      },
+      "id": "4e66af4e-c417-5368-9e85-ea8048a04cec",
+      "name": "Ler resposta do modelo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuração').first().json.api_url }}/api/requests",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Configuração').first().json.api_token }}"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "8fb00ca3-066e-5ca7-a318-1f4976f18f65",
+      "name": "Pôr na fila de aprovação",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1620,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Dias úteis às 8h": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar agora": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração": {
+      "main": [
+        [
+          {
+            "node": "Pagamentos sem fatura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pagamentos sem fatura": {
+      "main": [
+        [
+          {
+            "node": "Redigir pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redigir pedido": {
+      "main": [
+        [
+          {
+            "node": "Ler resposta do modelo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler resposta do modelo": {
+      "main": [
+        [
+          {
+            "node": "Pôr na fila de aprovação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo OpenAI": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Redigir pedido",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

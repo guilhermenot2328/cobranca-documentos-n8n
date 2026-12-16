@@ -1,0 +1,26 @@
+[
+  {
+    "transaction_id": "MOV-004-909b62f7",
+    "date": "2026-11-09",
+    "description": "TRF P/ CANALIZACOES SOUSA LDA REPARACAO FORNO",
+    "amount": -184.5
+  },
+  {
+    "transaction_id": "MOV-007-1ac045cd",
+    "date": "2026-11-13",
+    "description": "COMPRA 4521 BYTEFIX INFORMATICA LISBOA",
+    "amount": -89.9
+  },
+  {
+    "transaction_id": "MOV-010-b04ec97e",
+    "date": "2026-11-18",
+    "description": "PAG SERV ENT 21455 REF 334556778",
+    "amount": -63.12
+  },
+  {
+    "transaction_id": "MOV-012-85e53a8c",
+    "date": "2026-11-21",
+    "description": "TRF P/ GRAFICA LUZ DO DIA LDA",
+    "amount": -412.2
+  }
+]

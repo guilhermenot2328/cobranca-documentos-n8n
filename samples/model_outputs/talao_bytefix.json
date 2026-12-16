@@ -1,0 +1,18 @@
+{
+  "tipo_documento": "fatura simplificada",
+  "numero": "FS 1/8842",
+  "atcud": "KX7P2M4Q-8842",
+  "data_emissao": "2026-11-13",
+  "fornecedor_nome": "Bytefix Informática",
+  "fornecedor_nif": "516043277",
+  "cliente_nif": "519834020",
+  "total_sem_iva": 73.09,
+  "iva": 16.81,
+  "total": 89.9,
+  "moeda": "EUR",
+  "descricao_curta": "rato, teclado e cabos HDMI",
+  "confianca": 0.86,
+  "campos_incertos": [
+    "atcud"
+  ]
+}
